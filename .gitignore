@@ -1,0 +1,12 @@
+# Private: never upload these
+ring-data/ring-state.json
+ring-data/config.json
+ring-data/go2rtc.yaml
+recorder.env
+
+# Your clips and personal settings
+recordings/*
+!recordings/.gitkeep
+config/cameras.json
+
+.DS_Store

@@ -1,0 +1,56 @@
+# RingLocal: save your Ring camera's motion and doorbell clips on your own computer.
+# Built from existing open-source projects:
+#   - tsightler/ring-mqtt : connects to Ring, reports motion/doorbell events, serves live streams over RTSP
+#   - eclipse-mosquitto   : passes the event messages along
+#   - alpine + ffmpeg     : records a clip from the live stream when an event comes in
+#   - viewer              : small web page at http://localhost:8090 to watch clips and change settings
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2
+    container_name: ring-mosquitto
+    restart: unless-stopped
+    volumes:
+      - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+
+  ring-mqtt:
+    image: tsightler/ring-mqtt
+    container_name: ring-mqtt
+    restart: unless-stopped
+    depends_on:
+      - mosquitto
+    ports:
+      - "127.0.0.1:8554:8554"   # live stream, only reachable from this computer
+    volumes:
+      - ./ring-data:/data
+    logging:
+      options:
+        max-size: 10m
+        max-file: "3"
+
+  recorder:
+    image: alpine:3.20
+    container_name: ring-recorder
+    restart: unless-stopped
+    depends_on:
+      - ring-mqtt
+    env_file: recorder.env
+    environment:
+      MQTT_HOST: mosquitto
+      RTSP_HOST: ring-mqtt
+    volumes:
+      - ./recorder:/scripts:ro
+      - ./recordings:/recordings
+      - ./config:/config:ro
+    entrypoint: ["/bin/sh", "/scripts/record.sh"]
+
+  viewer:
+    image: python:3.12-alpine
+    container_name: ring-viewer
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8090:8090"   # only this computer can open it
+    volumes:
+      - ./viewer:/app:ro
+      - ./recordings:/recordings
+      - ./config:/config
+    command: ["sh", "-c", "apk add --no-cache ffmpeg >/dev/null && exec python -u /app/server.py"]
