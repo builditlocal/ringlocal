@@ -1,0 +1,358 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RingLocal</title>
+<style>
+:root{
+  --bg:#0e1014;--panel:#161920;--panel2:#1d212a;--line:#272c37;--text:#e9ebf1;--muted:#8a92a6;
+  --accent:#4c8dff;--motion:#f0a43a;--ding:#4c8dff;--danger:#ef4d56;--ok:#35b779;--radius:12px
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+header{position:sticky;top:0;z-index:10;display:flex;align-items:center;gap:20px;padding:12px 28px;background:rgba(14,16,20,.9);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:10px;font-weight:650;font-size:16px;letter-spacing:-.01em}
+.logo{width:26px;height:26px;border-radius:8px;background:linear-gradient(135deg,#4c8dff,#2a5fd1);display:grid;place-items:center}
+.logo::after{content:"";width:10px;height:10px;border-radius:50%;border:2px solid #fff}
+nav{display:flex;gap:2px;background:var(--panel);padding:3px;border-radius:10px;border:1px solid var(--line)}
+nav button{border:0;background:none;padding:6px 14px;border-radius:7px;color:var(--muted);font-weight:550}
+nav button.on{background:var(--panel2);color:var(--text)}
+.status{margin-left:auto;display:flex;align-items:center;gap:8px;color:var(--muted);font-size:13px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--ok)}
+.dot.rec{background:var(--danger);animation:pulse 1.2s infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(239,77,86,.55)}100%{box-shadow:0 0 0 8px rgba(239,77,86,0)}}
+main{max-width:1240px;margin:0 auto;padding:24px 28px 80px}
+.toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:22px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1px solid var(--line);background:var(--panel);padding:6px 12px;border-radius:999px;color:var(--muted);font-size:13px}
+.chip.on{border-color:var(--accent);color:var(--text);background:rgba(76,141,255,.12)}
+.sep{width:1px;height:22px;background:var(--line);margin:0 4px}
+.summary{margin-left:auto;color:var(--muted);font-size:13px}
+.day{margin:28px 0 12px;display:flex;align-items:baseline;gap:10px}
+.day h2{margin:0;font-size:15px;font-weight:650}
+.day span{color:var(--muted);font-size:13px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px}
+.card{border:1px solid var(--line);background:var(--panel);border-radius:var(--radius);overflow:hidden;padding:0;text-align:left;transition:transform .12s,border-color .12s}
+.card:hover{transform:translateY(-2px);border-color:#3a4150}
+.thumb{position:relative;aspect-ratio:16/9;background:#0a0b0e center/cover no-repeat;display:grid;place-items:center}
+.thumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.play{position:relative;width:40px;height:40px;border-radius:50%;background:rgba(0,0,0,.45);display:grid;place-items:center;opacity:0;transition:opacity .12s}
+.card:hover .play{opacity:1}
+.play::after{content:"";margin-left:3px;border-left:12px solid #fff;border-top:8px solid transparent;border-bottom:8px solid transparent}
+.badge{position:absolute;top:8px;left:8px;font-size:11px;font-weight:650;padding:2px 8px;border-radius:6px;background:rgba(0,0,0,.6);text-transform:capitalize}
+.badge.motion{color:var(--motion)}.badge.ding{color:#8db6ff}.badge.person{color:#6fdc8c}.badge.car{color:#c9a5ff}
+.meta{padding:10px 12px;display:flex;justify-content:space-between;gap:8px;align-items:center}
+.meta b{font-weight:600}
+.meta small{color:var(--muted)}
+.empty{text-align:center;padding:80px 20px;color:var(--muted)}
+.empty h3{color:var(--text);margin:0 0 6px;font-size:16px}
+/* modal */
+.modal{position:fixed;inset:0;z-index:20;background:rgba(5,6,8,.88);display:none;align-items:center;justify-content:center;padding:24px}
+.modal.open{display:flex}
+.player{width:min(1100px,100%);background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.player video{display:block;width:100%;max-height:72vh;background:#000}
+.pbar{display:flex;align-items:center;gap:10px;padding:12px 16px;flex-wrap:wrap}
+.ptitle{font-weight:600}.psub{color:var(--muted);font-size:13px}
+.pbar .grow{flex:1}
+.btn{border:1px solid var(--line);background:var(--panel2);padding:7px 13px;border-radius:8px;font-weight:550;text-decoration:none;color:var(--text);display:inline-flex;align-items:center;gap:6px}
+.btn:hover{border-color:#3a4150}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.danger{color:var(--danger)}
+.btn:disabled{opacity:.5;cursor:default}
+/* settings */
+.settings{display:grid;gap:16px;max-width:760px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:20px 22px}
+.panel h3{margin:0 0 4px;font-size:15px}
+.panel p.help{margin:0 0 14px;color:var(--muted);font-size:13px}
+.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.num{width:96px;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg)}
+.text{flex:1;min-width:180px;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg)}
+input:focus{outline:2px solid rgba(76,141,255,.5);border-color:var(--accent)}
+.unit{color:var(--muted)}
+.warn{margin-top:12px;padding:10px 12px;border-radius:8px;background:rgba(240,164,58,.1);color:#f3c07a;font-size:13px;display:none}
+.camrow{display:flex;gap:12px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.camrow:first-of-type{border-top:0}
+.camid{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--muted);font-size:12px;width:120px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.stat{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.stat small{color:var(--muted);display:block;font-size:12px}
+.stat b{font-size:20px;font-weight:650;letter-spacing:-.01em}
+.actions{display:flex;justify-content:flex-end;gap:10px}
+.toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(20px);background:var(--panel2);border:1px solid var(--line);padding:10px 16px;border-radius:10px;opacity:0;transition:all .2s;z-index:30;pointer-events:none}
+.toast.show{opacity:1;transform:translateX(-50%)}
+.toast.err{border-color:var(--danger)}
+@media (max-width:640px){header{padding:10px 14px;gap:10px}main{padding:16px 14px 60px}.status span{display:none}.stats{grid-template-columns:1fr}.grid{grid-template-columns:repeat(auto-fill,minmax(160px,1fr))}}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><div class="logo"></div>RingLocal</div>
+  <nav>
+    <button id="tab-rec" class="on" onclick="show('recordings')">Recordings</button>
+    <button id="tab-set" onclick="show('settings')">Settings</button>
+  </nav>
+  <div class="status"><div id="dot" class="dot"></div><span id="statusText">Connected</span></div>
+</header>
+
+<main>
+  <section id="recordings">
+    <div class="toolbar">
+      <div class="chips" id="camChips"></div>
+      <div class="sep"></div>
+      <div class="chips" id="kindChips"></div>
+      <div class="summary" id="summary"></div>
+    </div>
+    <div id="list"></div>
+  </section>
+
+  <section id="settings" hidden>
+    <div class="settings">
+      <div class="panel">
+        <h3>Keep recordings for</h3>
+        <p class="help">Clips older than this are deleted automatically (checked every 10 minutes).</p>
+        <div class="row">
+          <input id="retention" class="num" type="number" min="1" max="3650">
+          <span class="unit">days</span>
+          <div class="chips" id="retChips"></div>
+        </div>
+        <div class="warn" id="retWarn"></div>
+      </div>
+
+      <div class="panel">
+        <h3>Clip length</h3>
+        <p class="help">How much video to save after each motion or doorbell event. Takes effect on the next event.</p>
+        <div class="row">
+          <input id="cliplen" class="num" type="number" min="10" max="600">
+          <span class="unit">seconds</span>
+          <div class="chips" id="lenChips"></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h3>Camera names</h3>
+        <p class="help">Give each camera a friendly name. IDs come from ring-mqtt.</p>
+        <div id="camNames"></div>
+      </div>
+
+      <div class="panel">
+        <h3>Storage</h3>
+        <p class="help">Space used by saved clips in your RingLocal folder.</p>
+        <div class="stats">
+          <div class="stat"><small>Used</small><b id="stUsed">–</b></div>
+          <div class="stat"><small>Clips</small><b id="stCount">–</b></div>
+          <div class="stat"><small>Oldest clip</small><b id="stOldest">–</b></div>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button class="btn" onclick="loadSettings()">Discard changes</button>
+        <button class="btn primary" id="saveBtn" onclick="saveSettings()">Save settings</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div class="modal" id="modal" onclick="if(event.target===this)closePlayer()">
+  <div class="player">
+    <video id="video" controls playsinline></video>
+    <div class="pbar">
+      <div><div class="ptitle" id="pTitle"></div><div class="psub" id="pSub"></div></div>
+      <div class="grow"></div>
+      <button class="btn" id="prevBtn" onclick="step(-1)" title="Newer (←)">‹ Newer</button>
+      <button class="btn" id="nextBtn" onclick="step(1)" title="Older (→)">Older ›</button>
+      <a class="btn" id="dlBtn" href="#">Download</a>
+      <button class="btn danger" onclick="deleteCurrent()">Delete</button>
+      <button class="btn" onclick="closePlayer()">Close</button>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const S = { clips: [], cameras: {}, recording: [], cam: 'all', kind: 'all', view: [], idx: -1, settings: null };
+const $ = id => document.getElementById(id);
+const enc = p => p.split('/').map(encodeURIComponent).join('/');
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+async function api(path, opts) {
+  const r = await fetch(path, opts);
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || r.statusText);
+  return d;
+}
+function toast(msg, err) {
+  const t = $('toast'); t.textContent = msg; t.className = 'toast show' + (err ? ' err' : '');
+  clearTimeout(t._h); t._h = setTimeout(() => t.className = 'toast', 2600);
+}
+const DEFAULT_NAMES = {};
+function camName(id) { return S.cameras[id] || DEFAULT_NAMES[id] || ('Camera ' + id.slice(-4)); }
+function fmtSize(b) {
+  if (b < 1e6) return (b / 1e3).toFixed(0) + ' KB';
+  if (b < 1e9) return (b / 1e6).toFixed(1) + ' MB';
+  return (b / 1e9).toFixed(2) + ' GB';
+}
+function fmtTime(t) {
+  const [h, m] = t.split(':').map(Number);
+  return ((h % 12) || 12) + ':' + String(m).padStart(2, '0') + (h < 12 ? ' AM' : ' PM');
+}
+function fmtDay(d) {
+  const dt = new Date(d + 'T12:00:00'), now = new Date();
+  const key = x => x.toISOString().slice(0, 10);
+  const local = x => new Date(x.getTime() - x.getTimezoneOffset() * 60000);
+  const today = key(local(now)), yest = key(local(new Date(now - 864e5)));
+  if (d === today) return 'Today';
+  if (d === yest) return 'Yesterday';
+  return dt.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric', year: dt.getFullYear() !== now.getFullYear() ? 'numeric' : undefined });
+}
+function kindLabel(k) { return k === 'ding' ? 'Doorbell' : k.charAt(0).toUpperCase() + k.slice(1); }
+const KIND_ORDER = ['motion', 'ding', 'person', 'car'];
+
+/* ---------- recordings ---------- */
+async function loadClips() {
+  try {
+    const d = await api('/api/clips');
+    S.clips = d.clips; S.cameras = d.cameras; S.recording = d.recording;
+    $('dot').className = 'dot' + (S.recording.length ? ' rec' : '');
+    $('statusText').textContent = S.recording.length ? 'Recording ' + S.recording.map(camName).join(', ') : 'Watching for events';
+    if (!$('modal').classList.contains('open')) renderClips();
+  } catch (e) {
+    $('dot').className = 'dot'; $('dot').style.background = 'var(--danger)';
+    $('statusText').textContent = 'Viewer offline';
+  }
+}
+function renderChips(el, items, current, onPick) {
+  el.innerHTML = items.map(([v, label]) => `<button class="chip${v === current ? ' on' : ''}" data-v="${esc(v)}">${esc(label)}</button>`).join('');
+  el.querySelectorAll('button').forEach(b => b.onclick = () => onPick(b.dataset.v));
+}
+function renderClips() {
+  const camIds = Object.keys(S.cameras);
+  renderChips($('camChips'), [['all', 'All cameras'], ...camIds.map(c => [c, camName(c)])], S.cam, v => { S.cam = v; renderClips(); });
+  const kinds = [...new Set(S.clips.map(c => c.kind))].sort((a, b) => ((KIND_ORDER.indexOf(a) + 1) || 99) - ((KIND_ORDER.indexOf(b) + 1) || 99) || a.localeCompare(b));
+  if (S.kind !== 'all' && !kinds.includes(S.kind)) S.kind = 'all';
+  renderChips($('kindChips'), [['all', 'All events'], ...kinds.map(k => [k, kindLabel(k)])], S.kind, v => { S.kind = v; renderClips(); });
+  S.view = S.clips.filter(c => (S.cam === 'all' || c.camera === S.cam) && (S.kind === 'all' || c.kind === S.kind));
+  const total = S.view.reduce((a, c) => a + c.size, 0);
+  $('summary').textContent = S.view.length ? `${S.view.length} clip${S.view.length > 1 ? 's' : ''} · ${fmtSize(total)}` : '';
+  if (!S.view.length) {
+    $('list').innerHTML = `<div class="empty"><h3>${S.clips.length ? 'No clips match this filter' : 'No recordings yet'}</h3>${S.clips.length ? 'Try another camera or event type.' : 'Clips appear here a minute after a camera detects motion, a person or a car, or someone rings.'}</div>`;
+    return;
+  }
+  const multi = camIds.length > 1;
+  let html = '', day = null, i = 0;
+  for (const c of S.view) {
+    if (c.date !== day) {
+      if (day !== null) html += '</div>';
+      const n = S.view.filter(x => x.date === c.date).length;
+      html += `<div class="day"><h2>${esc(fmtDay(c.date))}</h2><span>${n} clip${n > 1 ? 's' : ''}</span></div><div class="grid">`;
+      day = c.date;
+    }
+    html += `<button class="card" onclick="openPlayer(${i})">
+      <div class="thumb"><img loading="lazy" src="/thumb/${enc(c.path)}" alt="" onerror="this.remove()"><span class="badge ${esc(c.kind)}">${esc(kindLabel(c.kind))}</span><span class="play"></span></div>
+      <div class="meta"><b>${esc(fmtTime(c.time))}</b><small>${multi ? esc(camName(c.camera)) + ' · ' : ''}${fmtSize(c.size)}</small></div>
+    </button>`;
+    i++;
+  }
+  $('list').innerHTML = html + '</div>';
+}
+
+/* ---------- player ---------- */
+function openPlayer(i) {
+  S.idx = i; const c = S.view[i]; if (!c) return;
+  const v = $('video'); v.src = '/media/' + enc(c.path); v.play().catch(() => {});
+  $('pTitle').textContent = `${camName(c.camera)} · ${kindLabel(c.kind)}`;
+  $('pSub').textContent = `${fmtDay(c.date)}, ${fmtTime(c.time)} · ${fmtSize(c.size)}`;
+  $('dlBtn').href = '/media/' + enc(c.path) + '?download=1';
+  $('prevBtn').disabled = i === 0; $('nextBtn').disabled = i === S.view.length - 1;
+  $('modal').classList.add('open');
+}
+function closePlayer() { const v = $('video'); v.pause(); v.removeAttribute('src'); v.load(); $('modal').classList.remove('open'); renderClips(); }
+function step(d) { const n = S.idx + d; if (n >= 0 && n < S.view.length) openPlayer(n); }
+async function deleteCurrent() {
+  const c = S.view[S.idx]; if (!c) return;
+  if (!confirm(`Delete this clip from ${fmtDay(c.date)} at ${fmtTime(c.time)}? This can't be undone.`)) return;
+  try {
+    $('video').pause(); $('video').removeAttribute('src');
+    await api('/api/delete', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: c.path }) });
+    S.clips = S.clips.filter(x => x.path !== c.path);
+    S.view.splice(S.idx, 1);
+    toast('Clip deleted');
+    if (S.view.length) openPlayer(Math.min(S.idx, S.view.length - 1)); else closePlayer();
+  } catch (e) { toast('Could not delete: ' + e.message, true); }
+}
+document.addEventListener('keydown', e => {
+  if (!$('modal').classList.contains('open')) return;
+  if (e.key === 'Escape') closePlayer();
+  if (e.key === 'ArrowLeft') step(-1);
+  if (e.key === 'ArrowRight') step(1);
+});
+
+/* ---------- settings ---------- */
+async function loadSettings() {
+  try {
+    const s = S.settings = await api('/api/settings');
+    S.cameras = s.cameras;
+    $('retention').value = s.retention_days || '';
+    $('cliplen').value = s.clip_seconds;
+    $('stUsed').textContent = fmtSize(s.storage_bytes);
+    $('stCount').textContent = s.clip_count;
+    $('stOldest').textContent = s.oldest ? new Date(s.oldest * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '–';
+    const ids = Object.keys(s.cameras);
+    $('camNames').innerHTML = ids.length ? ids.map(id => `<div class="camrow"><span class="camid">${esc(id)}</span><input class="text" data-cam="${esc(id)}" placeholder="${esc(DEFAULT_NAMES[id] || 'e.g. Front Door')}" maxlength="40" value="${esc(s.cameras[id])}"></div>`).join('')
+      : '<p class="help" style="margin:0">No cameras yet — they appear after the first recording.</p>';
+    renderPresetChips();
+    updateRetWarn();
+  } catch (e) { toast('Could not load settings: ' + e.message, true); }
+}
+function renderPresetChips() {
+  const r = $('retention').value === '' ? 0 : Number($('retention').value);
+  renderChips($('retChips'), [['7', '7'], ['14', '14'], ['30', '30'], ['90', '90'], ['0', 'Forever']], String(r), v => {
+    $('retention').value = v === '0' ? '' : v; $('retention').placeholder = v === '0' ? 'Forever' : ''; renderPresetChips(); updateRetWarn();
+  });
+  if (!r) $('retention').placeholder = 'Forever';
+  const l = $('cliplen').value;
+  renderChips($('lenChips'), [['30', '30s'], ['60', '1 min'], ['120', '2 min'], ['300', '5 min']], String(l), v => { $('cliplen').value = v; renderPresetChips(); });
+}
+function updateRetWarn() {
+  const days = Number($('retention').value) || 0, w = $('retWarn');
+  if (!days) { w.style.display = 'none'; return; }
+  const cutoff = Date.now() / 1000 - days * 86400;
+  const old = S.clips.filter(c => c.mtime < cutoff);
+  if (old.length) {
+    w.textContent = `${old.length} clip${old.length > 1 ? 's' : ''} (${fmtSize(old.reduce((a, c) => a + c.size, 0))}) ${old.length > 1 ? 'are' : 'is'} older than ${days} days and will be deleted within 10 minutes of saving.`;
+    w.style.display = 'block';
+  } else w.style.display = 'none';
+}
+$('retention').addEventListener('input', () => { renderPresetChips(); updateRetWarn(); });
+$('cliplen').addEventListener('input', renderPresetChips);
+
+async function saveSettings() {
+  const ret = $('retention').value === '' ? 0 : Number($('retention').value);
+  const len = Number($('cliplen').value);
+  if (!Number.isInteger(ret) || ret < 0 || ret > 3650) return toast('Retention must be 1–3650 days, or Forever', true);
+  if (!Number.isInteger(len) || len < 10 || len > 600) return toast('Clip length must be 10–600 seconds', true);
+  const cameras = {};
+  document.querySelectorAll('[data-cam]').forEach(i => cameras[i.dataset.cam] = i.value);
+  $('saveBtn').disabled = true;
+  try {
+    await api('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ retention_days: ret, clip_seconds: len, cameras }) });
+    toast('Settings saved');
+    await loadClips(); await loadSettings();
+  } catch (e) { toast('Could not save: ' + e.message, true); }
+  $('saveBtn').disabled = false;
+}
+
+/* ---------- nav ---------- */
+function show(v) {
+  $('recordings').hidden = v !== 'recordings'; $('settings').hidden = v !== 'settings';
+  $('tab-rec').classList.toggle('on', v === 'recordings'); $('tab-set').classList.toggle('on', v === 'settings');
+  if (v === 'settings') loadSettings(); else loadClips();
+  history.replaceState(null, '', v === 'settings' ? '#settings' : '#');
+}
+show(location.hash === '#settings' ? 'settings' : 'recordings');
+setInterval(() => { if (!$('recordings').hidden) loadClips(); }, 15000);
+</script>
+</body>
+</html>
