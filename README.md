@@ -1,79 +1,67 @@
-# RingLocal
+# RingLocal — save Ring motion & doorbell clips without a subscription
 
-Save clips from your Ring camera on your own computer, and watch them in a simple web page.
+Built only from existing free projects:
 
-When your camera picks up motion, or someone presses the doorbell, RingLocal opens the camera's live view and records a short clip to a folder on your computer. A small web page lists the clips by day so you can play, download or delete them, and choose how long to keep them.
-
-It's put together from existing open-source projects, plus a little glue:
-
-| Part | Project | What it does |
+| Piece | Project | Job |
 |---|---|---|
-| Ring connection | [ring-mqtt](https://github.com/tsightler/ring-mqtt) (built on [ring-client-api](https://github.com/dgreif/ring)) | Signs in to your Ring account, reports motion and doorbell events, and makes each camera's live view available locally |
-| Messages | [Eclipse Mosquitto](https://mosquitto.org/) | Passes the events along |
-| Recorder | [FFmpeg](https://ffmpeg.org/) + `recorder/record.sh` | Saves a clip from the live view when an event comes in |
-| Viewer | `viewer/` (small Python web page) | Browse, play, download and delete clips; change settings |
+| Ring bridge | [tsightler/ring-mqtt](https://github.com/tsightler/ring-mqtt) (uses [dgreif/ring-client-api](https://github.com/dgreif/ring)) | Signs in to Ring, publishes motion/ding events, turns each camera's live view into a local RTSP stream |
+| Event bus | [eclipse-mosquitto](https://hub.docker.com/_/eclipse-mosquitto) | Carries the events |
+| Recorder | ffmpeg + `recorder/record.sh` (~70 lines of glue) | On each event, records the live stream to an MP4 |
+| Feit camera | [Frigate](https://github.com/blakeblackshear/frigate) (includes [go2rtc](https://github.com/AlexxIT/go2rtc) with Tuya support) | Streams the Feit floodlight, spots people/cars, records them; `recorder/frigate_clips.sh` copies each clip into `recordings/feit/` |
+| Viewer | `viewer/` (small Python web app) | Browse/play/download/delete clips, change settings — http://localhost:8090 |
 
-Video walkthrough: [Build It Local on YouTube](https://www.youtube.com/@builditlocal)
+## How it works
+Ring only stores event videos for Protect subscribers, but Live View is free.
+When a camera reports motion or a doorbell press, the recorder opens that
+camera's live stream and saves `CLIP_SECONDS` of it locally.
 
-> Not affiliated with or endorsed by Ring LLC or Amazon. RingLocal records your camera's live view; it does not unlock any Ring plan features. It uses ring-mqtt, which relies on Ring's unofficial API, so a change on Ring's side could stop it working.
-
-## What you need
-
-- A Mac (Apple Silicon or Intel). The same files also work on Linux, a Raspberry Pi or a home server with Docker.
-- [Docker Desktop](https://www.docker.com/products/docker-desktop/), installed and opened once.
-- Your Ring account email and password, and your phone for Ring's sign-in code.
-
-## Setup
-
-1. Download this project (green **Code** button, then **Download ZIP**) and unzip it into your home folder.
-2. Open Terminal and go into the folder:
+## Setup (Mac)
+1. Install **Docker Desktop** and start it.
+2. In Terminal:
    ```sh
-   cd ~/ringlocal
-   ```
-3. Run the start script:
-   ```sh
+   cd ~/Library/Mobile\ Documents/com~apple~CloudDocs/RingLocal
    sh start.sh
    ```
-   The first time, it asks for your Ring email, your password and the code Ring sends you. You only do this once. It saves a login token in `ring-data/ring-state.json`. **Keep that file private: anyone with it can get into your Ring account.**
-4. Open **http://localhost:8090** in your browser.
-5. Test it: make sure motion detection is on in the Ring app, then walk past the camera. A clip shows up about a minute later.
+3. First run asks for your Ring email, password and 2FA code (once only).
+   It stores a refresh token in `ring-data/ring-state.json` — treat that file like a password.
 
-## Using the viewer
+Clips land in `recordings/<camera_id>/<YYYY-MM-DD>/<HH-MM-SS>_motion.mp4` (or `_ding.mp4`).
 
-- **Recordings:** clips grouped by day. Filter by camera, or by motion versus doorbell. Click a clip to play it; the arrow keys move between clips.
-- **Settings:** how many days to keep clips (or forever), how long each clip is, and a name for each camera. Older clips are deleted automatically.
+## Feit floodlight camera (via Tuya Smart + Frigate) — currently OFF
+RingLocal is set to Ring only. The Feit setup below is kept for later; when ready, follow the steps and start it with `docker compose --profile feit up -d` instead of step 6.
 
-Clips are saved as `recordings/<camera id>/<date>/<time>_motion.mp4` (or `_ding.mp4` for the doorbell).
+1. Install the **Tuya Smart** app (not Smart Life) and create an account.
+2. In the **Feit Electric** app, remove the floodlight camera.
+3. Reset the camera (hold its reset button until it beeps / the light flashes), then in Tuya Smart: **+ → Add Manually → Security & Video Surveillance → Smart Camera** and follow the QR-code pairing.
+4. In Tuya Smart, open the camera → ✎ (top right) → **Device Information** → copy the **Virtual ID**.
+5. Open `frigate.env` in TextEdit and fill in your Tuya Smart email, password and the Virtual ID. Save.
+6. Run `docker compose up -d`.
 
-## Keep it running
+Frigate records only when it sees a **person or car**; each activity (plus 5 s before and after) is copied to `recordings/feit/<date>/<time>_person.mp4` (or `_car`) within about a minute and appears in the viewer.
+Frigate's own UI (live view, detection tuning, zones) is at http://localhost:8971 — the first-start admin password is in `docker compose logs frigate`.
 
-Recording only works while the computer is on and awake. Locking the screen is fine; sleep stops it.
+If your Tuya password contains `& # + % ?` characters, the stream URL may break — change the password or ask for help encoding it.
 
-On a Mac, this keeps it awake while plugged in (the screen still locks and turns off):
+## Viewer & settings
+Open **http://localhost:8090** in Safari or Chrome.
+- **Recordings** — clips grouped by day, filter by camera or Motion/Doorbell, click to play (← → for newer/older), download or delete.
+- **Settings** — how many days to keep clips (or Forever), clip length, and friendly camera names. Saved to `config/settings.env`; the recorder picks changes up automatically (retention is enforced every 10 minutes).
 
-```sh
-sudo pmset -c sleep 0
-```
-
-In Docker Desktop, turn on **Settings → General → Start Docker Desktop when you sign in** so it comes back after a restart.
+To open it from your phone on home Wi-Fi, change `"127.0.0.1:8090:8090"` to `"8090:8090"` in `docker-compose.yml`, run `docker compose up -d`, then visit `http://<your-mac-name>.local:8090`. There's no password, so anyone on your Wi-Fi could then see the clips.
 
 ## Useful commands
-
 ```sh
-docker compose logs -f recorder    # see events and saved clips
-docker compose logs -f ring-mqtt   # Ring connection and camera IDs
+docker compose logs -f recorder    # see events and saved files
+docker compose logs -f ring-mqtt   # Ring connection / camera IDs
+docker compose logs -f frigate     # Feit camera stream / detections
 docker compose down                # stop everything
-sh start.sh                        # start again
 ```
+Watch a camera live in VLC: `rtsp://ringlocal:<RTSP_PASS>@localhost:8554/<camera_id>_live`
 
-## Good to know
-
-- The first few seconds after motion are missed while the live view starts.
-- Battery-powered cameras drain a bit faster, since every event opens a live view.
-- Everything goes through Ring's cloud, so it needs an internet connection.
-- The viewer and the live stream are only reachable from the computer running RingLocal.
-- Never share `ring-data/ring-state.json`, `ring-data/config.json` or `recorder.env`. They're listed in `.gitignore` so they don't get uploaded by accident.
-
-## License
-
-The RingLocal scripts and viewer are released under the MIT License (see `LICENSE`). ring-mqtt, Mosquitto and FFmpeg are separate projects under their own licenses; RingLocal downloads them as Docker images and doesn't include their code.
+## Limitations to know
+- **First few seconds are missed.** The stream takes ~3–6 s to start after motion fires; nothing before the event is captured.
+- **The Mac must be on and awake** with Docker running (System Settings → prevent sleep, or run this on an always-on machine/NAS/Raspberry Pi — the same files work there).
+- **Battery cameras** drain faster, since every event now starts a live stream.
+- Events and video go through Ring's cloud; if your internet is down, nothing records.
+- This folder is in iCloud Drive, so clips also sync to iCloud and count against that storage. Move the folder out of iCloud if you don't want that.
+- ring-mqtt's author notes the project isn't intended to replace Ring Protect; it relies on Ring's unofficial API, which Ring can change.
